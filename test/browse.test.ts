@@ -42,14 +42,15 @@ function tree() {
 const snapshot = (dir: string) => JSON.stringify(readdirSync(dir, { recursive: true }).sort());
 
 describe("ISC-30 / 30.1: built-ins offer View, Run, Duplicate; own items add Edit, Open, Delete", () => {
-  test("built-in pattern: exactly View/Run/Duplicate", () => {
-    expect(actionsFor("pattern", false).map((a) => a.id)).toEqual(["view", "run", "duplicate"]);
+  test("built-in pattern: exactly View/Run/Run on Current Tab/Duplicate (the view drops tab without browser access)", () => {
+    expect(actionsFor("pattern", false).map((a) => a.id)).toEqual(["view", "run", "tab", "duplicate"]);
   });
 
   test("own pattern adds Edit, Open in Editor and Delete", () => {
     expect(actionsFor("pattern", true).map((a) => a.id)).toEqual([
       "view",
       "run",
+      "tab",
       "duplicate",
       "edit",
       "open",
@@ -397,7 +398,7 @@ describe("Result says Stopped only once the run has exited", () => {
 // Raycast binds ↵ to a panel's first action and ⌘↵ to its second, whatever shortcut that one sets.
 describe("⌘↵ never toggles a pin or destroys anything", () => {
   test("Search: ↵ runs or continues, ⌘↵ is Configure Run or Copy Name", () => {
-    expect(searchActionsFor("pattern")).toEqual(["run", "configure", "pin", "copyName"]);
+    expect(searchActionsFor("pattern")).toEqual(["run", "configure", "tab", "pin", "copyName", "quicklink"]);
     expect(searchActionsFor("session")).toEqual(["continue", "copyName", "pin"]);
     expect(searchActionsFor("workflow")).toEqual(["run", "configure", "pin", "copyName"]);
   });
@@ -465,6 +466,8 @@ describe("⌘↵ never toggles a pin or destroys anything", () => {
       continue: "continueSession(e.name)",
       pin: "togglePin(e)",
       copyName: 'title="Copy Name"',
+      quicklink: "Action.CreateQuicklink",
+      tab: "runOnTabAction(e.name",
     };
     for (const kind of ["pattern", "session", "workflow"] as const) {
       const body = kinds[kind];
@@ -499,7 +502,7 @@ describe("Counting a run never holds up the run", () => {
         .filter((c) => c.callee === "countRun")
         .map((c) => `${f}: ${c.args[1]}, ${c.args[2]}`),
     );
-    expect(ids.length).toBe(4); // Search's quick run and Configure Run, Browse's Configure Run for a pattern and a chain
+    expect(ids.length).toBe(6); // Search's quick run, Configure Run and Run on Current Tab; Browse's Configure Run for a pattern and a chain, and its Run on Current Tab
     for (const id of ids) expect(id).toMatch(/: (e|it)\.id, setUsage$/);
   });
 

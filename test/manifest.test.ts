@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { OUTPUT_LABEL } from "../lib/output";
-import { DEFAULT_FABRIC_PATH } from "../lib/paths";
+import { DEFAULT_FABRIC_PATH, DEFAULT_SAVE_FOLDER } from "../lib/paths";
 import { stateFor } from "../lib/states";
 
 const pkg = JSON.parse(readFileSync(join(import.meta.dir, "..", "package.json"), "utf8")) as {
@@ -11,7 +11,14 @@ const pkg = JSON.parse(readFileSync(join(import.meta.dir, "..", "package.json"),
   platforms?: string[];
   scripts?: Record<string, string>;
   commands: { name: string; title: string; subtitle?: string; mode: string }[];
-  preferences: { name: string; title: string; default?: string; data?: { title: string; value: string }[] }[];
+  preferences: {
+    name: string;
+    type: string;
+    title: string;
+    default?: string;
+    placeholder?: string;
+    data?: { title: string; value: string }[];
+  }[];
 };
 const pref = (name: string) => pkg.preferences.find((p) => p.name === name)!;
 const wrapperSh = readFileSync(join(import.meta.dir, "..", "assets", "fabric-bg.sh"), "utf8");
@@ -58,8 +65,20 @@ describe("package.json and the code say the same thing", () => {
     expect(DEFAULT_FABRIC_PATH).toBe("/opt/homebrew/bin/fabric-ai");
   });
 
+  // Raycast shows a cleared text field as blank, default or not (his install, 2026-11-18: Fabric
+  // Path blank), so the placeholder is what names the value; one with a default shows that default.
+  test("ISC-116: every text field shows a placeholder, and a field with a default shows that default", () => {
+    const fields = pkg.preferences.filter((p) => p.type === "textfield");
+    expect(fields.length).toBeGreaterThan(0);
+    const wrong = fields
+      .filter((p) => !p.placeholder || (p.default !== undefined && p.placeholder !== p.default))
+      .map((p) => `${p.name}: placeholder ${JSON.stringify(p.placeholder)}, default ${JSON.stringify(p.default)}`);
+    expect(wrong).toEqual([]);
+  });
+
   test("the Save Folder has a default, so background runs work out of the box", () => {
     expect(pref("saveFolder").default).toBe("~/Documents/Fabric");
+    expect(DEFAULT_SAVE_FOLDER).toBe(pref("saveFolder").default!); // ISC-116.2: blank falls back to the same folder
   });
 
   // A lowercase, hyphenated or split "save folder" in any of these files, or either wrapper

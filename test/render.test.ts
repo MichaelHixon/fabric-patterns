@@ -36,6 +36,22 @@ beforeEach(() => {
   fake.prefs = { fabricPath: FAKE, saveFolder: tmp, defaultOutput: "clipboard" };
 });
 
+// The mock's Keyboard is a stub, so a Common shortcut arrives as its name; these are the keys
+// Raycast binds the ones our panels use, so a literal and a Common spelling of one combo collide.
+const COMMON_KEYS: Record<string, string> = {
+  "Keyboard.Shortcut.Common.Copy": "cmd+shift+c",
+  "Keyboard.Shortcut.Common.Save": "cmd+s",
+  "Keyboard.Shortcut.Common.Open": "cmd+o",
+};
+/** Every action shortcut on a panel as `mods+key`, for collision checks. */
+const shortcutsOn = (tree: unknown) =>
+  elements(tree)
+    .filter((e) => typeName(e).startsWith("Action"))
+    .map((e) => e.props.shortcut as { displayName?: string; modifiers?: string[]; key?: string } | undefined)
+    .filter((s) => s !== undefined)
+    // Modifiers sorted, so ["shift", "cmd"] and ["cmd", "shift"] read as the same combo.
+    .map((s) => (s.displayName ? (COMMON_KEYS[s.displayName] ?? s.displayName) : [...s.modifiers!].sort().concat(s.key!).join("+")));
+
 /** The Detail's markdown: the one element in the tree that carries it. */
 const markdown = (tree: unknown) =>
   elements(tree).find((e) => typeof e.props.markdown === "string")?.props.markdown as string | undefined;
@@ -107,12 +123,33 @@ describe('Result shows what delivery did, under "Delivered"', () => {
     const shortcut = (action(v.tree, "Copy Fabric Command") as { shortcut?: { displayName?: string } }).shortcut;
     expect(shortcut?.displayName).toBe("Keyboard.Shortcut.Common.Copy");
     // No two actions on the panel share a shortcut, or one of them is unreachable.
-    const taken = elements(v.tree)
-      .filter((e) => typeName(e).startsWith("Action"))
-      .map((e) => (e.props.shortcut as { displayName?: string } | undefined)?.displayName)
-      .filter(Boolean);
-    expect(taken.length).toBeGreaterThan(1);
+    const taken = shortcutsOn(v.tree);
+    expect(taken.length).toBeGreaterThan(3);
     expect(taken.filter((s, i) => taken.indexOf(s) !== i)).toEqual([]);
+    v.unmount();
+  });
+
+  test("ISC-120: Paste and Keep Open pastes twice with the window kept open; plain Paste still closes it", async () => {
+    // The run started in TextEdit, which the mock reports as still in front.
+    const v = render(ResultView, { ...props, target: { name: "TextEdit", bundleId: "com.apple.TextEdit" } });
+    await until(() => label(v.tree, "Delivered"));
+    const keep = action(v.tree, "Paste and Keep Open") as { onAction: () => Promise<void>; shortcut?: unknown };
+    expect(keep.shortcut).toEqual({ modifiers: ["cmd", "shift"], key: "v" });
+    await keep.onAction();
+    await keep.onAction();
+    expect(fake.pasted).toEqual(["chunk 1\nchunk 2\nchunk 3\n", "chunk 1\nchunk 2\nchunk 3\n"]);
+    expect(fake.pasteOptions).toEqual([{ closeMainWindow: false }, { closeMainWindow: false }]);
+    expect(fake.windowCloses).toBe(0);
+    await until(() => label(v.tree, "Delivered") === "Pasted into TextEdit");
+    // Offered right after plain Paste, which keeps closing the window first and passes no options.
+    const order = titles(v.tree);
+    expect(order.indexOf("Paste and Keep Open")).toBe(order.indexOf("Paste into Current App") + 1);
+    await action(v.tree, "Paste into Current App").onAction();
+    expect(fake.windowCloses).toBe(1);
+    expect(fake.pasted).toHaveLength(3); // plain Paste really pasted, not just closed the window
+    expect(fake.pasted[2]).toBe("chunk 1\nchunk 2\nchunk 3\n");
+    expect(fake.pasteOptions).toHaveLength(3);
+    expect(fake.pasteOptions[2]).toBeUndefined();
     v.unmount();
   });
 
@@ -317,6 +354,33 @@ describe("Stop feedback names every outcome", () => {
   const removeRecords = (...ids: string[]) =>
     ids.forEach((id) => rmSync(join(RUNS_DIR, id), { recursive: true, force: true }));
 
+  test("ISC-120: Show Background Runs offers Paste and Keep Open on a finished answer, its shortcut unshared", async () => {
+    const answerFile = join(tmp, "isc120-answer.md");
+    writeFileSync(answerFile, "background answer");
+    const id = record("20261125-120000-keep01", 1, { exit: "0\n", output: answerFile });
+    const v = render(BackgroundRuns, undefined as never);
+    // Other suites' records can share the list, so everything is read from this run's own row.
+    const row = () => elements(v.tree).find((e) => typeName(e) === "List.Item" && e.key === id);
+    try {
+      await until(() => row() && titles(row()).includes("Paste and Keep Open"));
+      const order = titles(row());
+      expect(order.indexOf("Paste and Keep Open")).toBe(order.indexOf("Paste into Current App") + 1);
+      const taken = shortcutsOn(row());
+      expect(taken).toContain("cmd+shift+v");
+      expect(taken.filter((s, i) => taken.indexOf(s) !== i)).toEqual([]);
+      // The list reads the app behind Raycast on mount; give it that tick before pasting.
+      await settle();
+      await action(row(), "Paste and Keep Open").onAction();
+      expect(fake.pasted).toEqual(["background answer"]);
+      expect(fake.pasteOptions).toEqual([{ closeMainWindow: false }]);
+      expect(fake.windowCloses).toBe(0);
+    } finally {
+      v.unmount();
+      removeRecords(id);
+      rmSync(answerFile, { force: true });
+    }
+  });
+
   test("Show Background Runs: a lost run says so; an exited one keeps its code", async () => {
     // pid 1 is never a wrapper of ours, so with no exit file a record is lost.
     // The key is written raw, as a stray write past the wrapper's sed would leave it: readRun redacts.
@@ -451,8 +515,9 @@ describe("A Config's model is a vendor and model pair", () => {
     fake.promiseData = parseModels(fixture("models.txt"));
   });
 
-  test("the Model list holds one item per pair, so a name two vendors share is two items", () => {
+  test("the Model list holds one item per pair, so a name two vendors share is two items", async () => {
     const v = edit();
+    await until(() => models(v.tree).length > 2);
     expect(field(v.tree, "model").value).toBe("ClaudeCode|claude-haiku-4-5");
     expect(models(v.tree)).toEqual(
       expect.arrayContaining(["Anthropic|claude-haiku-4-5", "ClaudeCode|claude-haiku-4-5"]),

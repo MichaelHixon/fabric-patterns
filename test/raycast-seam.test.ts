@@ -2,7 +2,9 @@
 // Preferences are a mutable object, LocalStorage is a Map.
 import { beforeEach, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
+import { DEFAULT_FABRIC_PATH, INTEL_FABRIC_PATHS, isRunnableFile, resolveFabricPath } from "../lib/paths";
 import { fake, resetFake, tmp } from "./raycast-mock";
 
 const storage = await import("../src/storage");
@@ -23,8 +25,19 @@ describe("Preferences are read live, under the new keys", () => {
     fake.prefs = { saveFolder: "~/x", customPatternsFolder: "/c", outputFolder: "/old", myPatternsFolder: "/old" };
     const p = storage.prefs();
     expect(p.outputFolder).toMatch(/\/x$/);
-    expect(p.outputFolder?.startsWith("~")).toBe(false);
+    expect(p.outputFolder.startsWith("~")).toBe(false);
     expect(p.myPatternsFolder).toBe("/c");
+  });
+
+  // ISC-116.1: a cleared Fabric Path runs the default, never "" or whitespace. The Intel and sibling
+  // lookups the default goes through are proven in paths.test.ts, not here.
+  test("a blank, whitespace or missing Fabric Path falls back to the default", () => {
+    const viaDefault = resolveFabricPath(DEFAULT_FABRIC_PATH, isRunnableFile);
+    for (const fabricPath of ["", "   ", undefined]) {
+      fake.prefs = { fabricPath };
+      expect(storage.prefs().fabricPath).toBe(viaDefault);
+    }
+    expect([DEFAULT_FABRIC_PATH, ...INTEL_FABRIC_PATHS]).toContain(viaDefault);
   });
 });
 
@@ -41,9 +54,14 @@ describe("saveAnswer writes to the Save Folder as it is now", () => {
     expect(() => readdirSync(a)).toThrow(); // never created
   });
 
-  test("with no Save Folder it refuses instead of guessing", () => {
-    fake.prefs = {};
-    expect(() => deliver.saveAnswer("hi", "summarize", "x")).toThrow(/Save Folder/);
+  // ISC-116.2: every route reads prefs().outputFolder (Save to File, Save as…'s seed, Search and
+  // Configure's background runs), so a blank one resolving here covers them all. No save is made:
+  // bun caches homedir(), so it would land in the real ~/Documents/Fabric (paths.test.ts saves to a temp home).
+  test("a blank, whitespace or missing Save Folder resolves to ~/Documents/Fabric", () => {
+    for (const saveFolder of ["", "   ", undefined]) {
+      fake.prefs = { saveFolder };
+      expect(storage.prefs().outputFolder).toBe(join(homedir(), "Documents", "Fabric"));
+    }
   });
 });
 

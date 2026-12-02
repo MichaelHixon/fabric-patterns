@@ -5,6 +5,7 @@
 # "--stdin--" marker and whatever arrived on stdin). List flags answer from
 # fixtures. Knobs:
 #   FAKE_FABRIC_EXIT    exit code to return (default 0)
+#   FAKE_FABRIC_DRYRUN_FILE  printed in place of the chunks on --dry-run (a captured real dry run)
 #   FAKE_FABRIC_STDERR  text to print on stderr
 #   FAKE_FABRIC_STDERR_FILE  file copied byte for byte to stderr
 #   FAKE_FABRIC_CHUNKS  number of output chunks to stream (default 3)
@@ -70,6 +71,8 @@ sent() { case "$seen" in *" $1 "*) return 0 ;; esac; return 1; }
 } >> "$LOG"
 
 if sent -L || sent --listmodels; then
+  # A vendor that fails the listing: FAKE_FABRIC_EXIT set and non-zero fails -L too.
+  if [ "${FAKE_FABRIC_EXIT:-0}" != 0 ]; then echo "fake: could not list models" >&2; exit "$FAKE_FABRIC_EXIT"; fi
   if sent --shell-complete-list; then cat "$FIXTURES/models-complete.txt"; else cat "$FIXTURES/models.txt"; fi
   exit 0
 fi
@@ -143,6 +146,9 @@ if [ -n "$out" ] && [ -e "$out" ]; then
   echo "file $out already exists, not overwriting" >&2
   exit 1
 fi
+
+# A dry run can replay a captured real one (fixtures/dryrun-*.txt), the shape Raycast AI runs parse.
+if sent --dry-run && [ -n "${FAKE_FABRIC_DRYRUN_FILE:-}" ]; then cat "$FAKE_FABRIC_DRYRUN_FILE"; exit 0; fi
 
 n="${FAKE_FABRIC_CHUNKS:-3}"
 i=1

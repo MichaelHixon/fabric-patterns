@@ -145,7 +145,7 @@ function deps(front: { name: string; bundleId?: string } | undefined, dir = tmp)
   let clip = "";
   const d: DeliverDeps = {
     copy: async (t) => void (calls.push("copy"), (clip = t)),
-    paste: async (t) => void (calls.push("paste"), (clip = t)),
+    paste: async (t, keepOpen) => void (calls.push(keepOpen ? "paste:keep-open" : "paste"), (clip = t)),
     frontmostApp: async () => front,
     save: async (t) => (calls.push("save"), writeNewFile(dir, "answer.md", t, join(tmp, "patterns"))),
     toast: async (title, msg) => void calls.push(`toast:${title}${msg ? `:${msg}` : ""}`),
@@ -237,6 +237,31 @@ describe("ISC-24: paste falls back to copy + Toast when the target app changed",
     const b = deps(undefined);
     await deliver("x", "paste", TEXTEDIT, b.d);
     expect(b.calls[0]).toBe("copy");
+  });
+});
+
+describe("ISC-120.2: Raycast itself is never a paste target", () => {
+  const RAYCAST = { name: "Raycast", bundleId: "com.raycast.macos" };
+  for (const keepOpen of [false, true])
+    test(`started and still "in front" as Raycast (a link launch) → copy, never paste (keepOpen ${keepOpen})`, async () => {
+      const { d, calls } = deps(RAYCAST);
+      expect(await deliver("x", "paste", RAYCAST, d, keepOpen)).toBe("Copied (the app you started in wasn't in front)");
+      expect(calls.filter((c) => c.startsWith("paste"))).toEqual([]);
+      expect(calls[0]).toBe("copy");
+    });
+});
+
+describe("ISC-120: Paste and Keep Open goes through the same target check", () => {
+  test("same app in front → paste with the window kept open", async () => {
+    const { d, calls } = deps(TEXTEDIT);
+    expect(await deliver("x", "paste", TEXTEDIT, d, true)).toBe("Pasted into TextEdit");
+    expect(calls).toEqual(["paste:keep-open"]);
+  });
+
+  test("another app in front → copy, never paste, as plain Paste does", async () => {
+    const { d, calls } = deps({ name: "Finder", bundleId: "com.apple.finder" });
+    expect(await deliver("x", "paste", TEXTEDIT, d, true)).toBe("Copied (TextEdit wasn't in front)");
+    expect(calls.filter((c) => c.startsWith("paste"))).toEqual([]);
   });
 });
 

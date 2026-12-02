@@ -24,6 +24,7 @@ const base = {
   inputLabel: "Clipboard",
   output: "clipboard" as const,
   background: false,
+  outputFolder: join(tmp, "saved"),
 };
 
 describe("startRun: where a run goes and when it is counted", () => {
@@ -42,9 +43,9 @@ describe("startRun: where a run goes and when it is counted", () => {
 
   test("a background run that can't start is not counted and pushes nothing", async () => {
     const h = harness();
-    await startRun(h.push, { ...base, background: true, outputFolder: undefined }, h.onRun);
+    await startRun(h.push, { ...base, background: true, outputFolder: "relative/folder" }, h.onRun);
     expect(h.events).toEqual([]);
-    expect(fake.toasts[0].title).toBe("Set a Save Folder first");
+    expect(fake.toasts[0].title).toBe("Couldn't start the run");
   });
 
   test("a background run that starts is counted and pushes nothing", async () => {

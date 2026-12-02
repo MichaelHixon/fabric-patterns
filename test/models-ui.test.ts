@@ -234,15 +234,17 @@ describe("ISC-57: Thinking from the form", () => {
 });
 
 describe("ISC-61: vendors and models come from -L", () => {
-  test("the Vendor dropdown lists -L's vendors, not --listvendors' 55", () => {
+  test("the Vendor dropdown lists -L's vendors, not --listvendors' 55", async () => {
     fake.promiseData = configureData();
     const v = configure();
     field(v.tree, "advanced").onChange(true);
-    const vendor = elements(v.tree).find((e) => e.props.id === "vendor")!;
-    expect(elements(vendor.props.children).map((e) => e.props.value)).toEqual(["", ...VENDORS]);
+    const vendors = () =>
+      elements(elements(v.tree).find((e) => e.props.id === "vendor")!.props.children).map((e) => e.props.value);
+    await until(() => vendors().length > 1);
+    expect(vendors()).toEqual(["", ...VENDORS]);
   });
 
-  test("the Model dropdown has one section per vendor with every -L row, and narrows to a chosen vendor", () => {
+  test("the Model dropdown has one section per vendor with every -L row, and narrows to a chosen vendor", async () => {
     fake.promiseData = configureData();
     const v = configure();
     field(v.tree, "advanced").onChange(true);
@@ -252,6 +254,7 @@ describe("ISC-61: vendors and models come from -L", () => {
         .filter((e) => typeName(e) === "Form.Dropdown.Section")
         .map((s) => [s.props.title, elements(s.props.children).map((i) => i.props.value)]);
     };
+    await until(() => sections().length > 0);
     expect(sections()).toEqual(byVendor());
     field(v.tree, "vendor").onChange("Ollama");
     expect(sections()).toEqual(byVendor(["Ollama"]));

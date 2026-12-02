@@ -21,7 +21,7 @@ class Root {
   tree: unknown;
   constructor(
     private fn: (props: never) => unknown,
-    private props: unknown,
+    public props: unknown,
   ) {}
 
   render() {
@@ -113,6 +113,12 @@ export function render<P>(fn: (props: P) => unknown, props: P) {
       return r.tree;
     },
     unmount: () => r.unmount(),
+    /** Re-renders the same root with new props, as Raycast does when it hands a live command new ones. */
+    // `unknown`, not P: a stored render handle is typed with P erased, and tests pass props `as never`.
+    setProps: (next: unknown) => {
+      r.props = next;
+      r.render();
+    },
   };
 }
 

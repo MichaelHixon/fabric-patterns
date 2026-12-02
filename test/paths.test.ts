@@ -1,8 +1,26 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_FABRIC_PATH, isRunnableFile, pastedPath, resolveFabricPath } from "../lib/paths";
+import {
+  DEFAULT_FABRIC_PATH,
+  DEFAULT_SAVE_FOLDER,
+  fabricPathFromPref,
+  isRunnableFile,
+  pastedPath,
+  resolveFabricPath,
+  saveFolderFromPref,
+  writeNewFile,
+} from "../lib/paths";
 
 // A fake home, joined at runtime so no literal home path sits in the repo.
 const HOME = join("/", "Users", "someone");
@@ -103,6 +121,17 @@ describe("Intel Macs: the default path falls back to /usr/local/bin", () => {
     expect(asked).toEqual([DEFAULT_FABRIC_PATH]);
   });
 
+  // A blank field shows the default as its placeholder (ISC-116), so it must behave as the default.
+  test.each([[""], ["   "], [undefined]])("ISC-116.1: a blank Fabric Path (%p) resolves like the default", (raw) => {
+    expect(fabricPathFromPref(raw, HOME, has(DEFAULT_FABRIC_PATH))).toBe(DEFAULT_FABRIC_PATH);
+    expect(fabricPathFromPref(raw, HOME, has("/usr/local/bin/fabric-ai"), "x64")).toBe("/usr/local/bin/fabric-ai");
+    expect(fabricPathFromPref(raw, HOME, has(), "arm64")).toBe(DEFAULT_FABRIC_PATH);
+  });
+
+  test("ISC-116.1: a typed Fabric Path is pasted-path cleaned, then resolved", () => {
+    expect(fabricPathFromPref(" '~/bin/fabric' ", HOME, has(`${HOME}/bin/fabric`))).toBe(`${HOME}/bin/fabric`);
+  });
+
   test("ISC-53.4: Apple Silicon never consults /usr/local, even with the default missing", () => {
     const asked: string[] = [];
     const got = resolveFabricPath(
@@ -115,6 +144,31 @@ describe("Intel Macs: the default path falls back to /usr/local/bin", () => {
     );
     expect(got).toBe(DEFAULT_FABRIC_PATH);
     expect(asked.filter((p) => p.startsWith("/usr/local/"))).toEqual([]);
+  });
+});
+
+// A blank Save Folder shows ~/Documents/Fabric as its placeholder (ISC-116), so it saves there.
+describe("ISC-116.2: a blank Save Folder means ~/Documents/Fabric", () => {
+  test.each([[""], ["   "], [undefined]])("%p resolves to the default under the home folder", (raw) => {
+    expect(saveFolderFromPref(raw, HOME)).toBe(`${HOME}/Documents/Fabric`);
+    expect(saveFolderFromPref(raw, HOME)).toBe(pastedPath(DEFAULT_SAVE_FOLDER, HOME)!); // tied to the constant
+  });
+
+  test("a typed Save Folder is pasted-path cleaned and wins over the default", () => {
+    expect(saveFolderFromPref(" '~/Notes/' ", HOME)).toBe(`${HOME}/Notes`);
+  });
+
+  test("a save to the blank default creates the folder, as a set folder's save does", () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "fabric-home-")));
+    try {
+      const folder = saveFolderFromPref("", home);
+      expect(existsSync(folder)).toBe(false);
+      const path = writeNewFile(folder, "a.md", "hi", join(home, ".config", "fabric", "patterns"));
+      expect(path).toBe(join(home, "Documents", "Fabric", "a.md"));
+      expect(readFileSync(path, "utf8")).toBe("hi");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });
 

@@ -143,6 +143,34 @@ describe("ISC-74 + ISC-68.3: a background run saves into this run's folder and s
     }
   });
 
+  // ISC-116.2: a blank Save Folder's ~/Documents/Fabric doesn't exist on a first run, so the picker
+  // starts empty and the run must still save to the Preferences folder, creating it. A set-but-missing
+  // folder takes the same branch (bun caches homedir(), so the real default can't be used here).
+  test("ISC-116.2: with the Save Folder not created yet, Configure's background run creates it and saves there", async () => {
+    const notYet = join(tmp, `not-yet-${Math.random().toString(36).slice(2)}`);
+    fake.prefs = { ...fake.prefs, saveFolder: notYet };
+    const v = render(ConfigureRun, {
+      pattern: "summarize",
+      resolved: { source: "clipboard", text: "hello" },
+      onRun: () => {},
+    } as never);
+    field(v.tree, "background").onChange(true);
+    expect(field(v.tree, "runFolder").value).toEqual([]);
+    await submit(v.tree).onSubmit();
+
+    await until(
+      () =>
+        existsSync(notYet) &&
+        listRuns(RUNS_DIR).some((r) => r.status === "done" && r.output?.startsWith(`${realpathSync(notYet)}/`)),
+      1000,
+    );
+    const real = realpathSync(notYet);
+    const [saved] = readdirSync(notYet);
+    expect(readFileSync(join(notYet, saved), "utf8")).toBe("chunk 1\nchunk 2\nchunk 3\n");
+    const id = listRuns(RUNS_DIR).find((r) => r.output?.startsWith(`${real}/`))!.id;
+    rmSync(join(RUNS_DIR, id), { recursive: true, force: true });
+  });
+
   test("ISC-72 (background route): a Save Folder in fabric's folder never starts a run", async () => {
     const answers = join(tmp, "fabric", "answers");
     const before = listRuns(RUNS_DIR).length;
