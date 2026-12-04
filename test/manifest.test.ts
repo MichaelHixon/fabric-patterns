@@ -109,7 +109,7 @@ describe("package.json and the code say the same thing", () => {
 
   test("every mention of the background-runs command uses its title", () => {
     const title = pkg.commands.find((c) => c.name === "background-runs")!.title;
-    expect(title).toBe("Show Background Runs");
+    expect(title).toBe("Fabric History");
     expect(stateFor("youtube-background").description).toContain(title);
     expect(wrapperSh).toContain(title);
   });

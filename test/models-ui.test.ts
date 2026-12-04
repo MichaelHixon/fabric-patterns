@@ -20,7 +20,8 @@ const { ConfigureRun } = await import("../src/configure");
 const { PinModel } = await import("../src/pin-model");
 const { ResultView } = await import("../src/result");
 const { forgetItem, modelPinFor, movePin, usageStore } = await import("../src/storage");
-const { modelText } = await import("../src/result");
+const { modelUsed } = await import("../lib/history");
+const modelText = (s: import("../lib/argv").RunSpec) => modelUsed(s);
 const { PROFILES_DIR } = await import("../src/deliver");
 
 const ROWS = parseModels(readFileSync(join(import.meta.dir, "fixtures", "models.txt"), "utf8"));
@@ -540,11 +541,13 @@ describe("ISC-63: Manage Fabric's Update Patterns", () => {
 });
 
 describe("the Result names the model with its vendor", () => {
-  test("a pair shows both; a Config's model shows only the Config's vendor; none says fabric chooses", () => {
+  test("a pair shows both; a Config's model shows only the Config's vendor; none says fabric's default", () => {
     const input = { kind: "text" as const, text: "x" };
     expect(modelText({ input, model: "m", vendor: "V" })).toBe("m (V)");
     expect(modelText({ input, model: "m", vendor: "V", profile: { path: "/p.yaml", model: "pm" } })).toBe("pm");
-    expect(modelText({ input })).toBe("fabric chooses");
+    expect(modelText({ input })).toBe("fabric's default");
+    // ISC-142.5: Raycast AI is named once, as History names it.
+    expect(modelText({ input, model: "Raycast AI", vendor: "Raycast AI" })).toBe("Raycast AI");
   });
 });
 

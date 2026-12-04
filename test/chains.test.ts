@@ -16,7 +16,9 @@ const { listRuns } = await import("../lib/background");
 const Search = (await import("../src/search")).default;
 const Browse = (await import("../src/browse")).default;
 const { ConfigureRun } = await import("../src/configure");
-const { ResultView, modelText } = await import("../src/result");
+const { ResultView } = await import("../src/result");
+const { modelUsed } = await import("../lib/history");
+const modelText = (s: import("../lib/argv").RunSpec) => modelUsed(s);
 const { EditChain, SaveChainAs, StepForm } = await import("../src/editors");
 const { RUNS_DIR } = await import("../src/background");
 const { WORKFLOWS_DIR } = await import("../src/deliver");
@@ -694,7 +696,7 @@ describe("manual test 2026-10-20: what a chain run shows", () => {
       ),
     ).toBe("llama3.2:1b (Ollama)");
     expect(modelText(spec([{ pattern: "summarize", ...llama }, { pattern: "extract_wisdom" }]))).toBe(
-      "summarize: llama3.2:1b (Ollama) · extract_wisdom: fabric chooses",
+      "summarize: llama3.2:1b (Ollama) · extract_wisdom: fabric's default",
     );
     expect(modelText(spec([{ pattern: "summarize" }, { pattern: "extract_wisdom" }], "gpt-x"))).toBe("gpt-x");
     // The run's model fills only the steps that set none.

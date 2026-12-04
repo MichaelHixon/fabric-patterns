@@ -302,8 +302,13 @@ describe("run profiles list from the support folder", () => {
     const dir = join(tmp, "profiles");
     mkdirSync(dir);
     writeFileSync(join(dir, "fast.yaml"), "model: claude-haiku-4-5\nvendor: Anthropic\n");
+    writeFileSync(join(dir, "tuned.yaml"), "temperature: 0.2\ntopp: 0.9\nsuppressThink: true\n");
+    writeFileSync(join(dir, "warm.yaml"), "temperature: 1.1\n");
     expect(loadProfiles(dir)).toEqual([
-      { name: "fast", path: join(dir, "fast.yaml"), model: "claude-haiku-4-5", vendor: "Anthropic" },
+      { name: "fast", path: join(dir, "fast.yaml"), model: "claude-haiku-4-5", vendor: "Anthropic", aiDropped: [] },
+      // ISC-138.3: the settings Raycast AI can't apply, by their form titles.
+      { name: "tuned", path: join(dir, "tuned.yaml"), aiDropped: ["Top P", "Strip <think> tags"] },
+      { name: "warm", path: join(dir, "warm.yaml"), aiDropped: [] },
     ]);
     expect(loadProfiles(join(tmp, "missing"))).toEqual([]);
   });

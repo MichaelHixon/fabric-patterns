@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { groupByVendor, ModelStore, pairKey, parseModels, parsePairKey } from "../lib/models";
+import { groupByVendor, ModelStore, pairKey, parseModels, parsePairKey, RAYCAST_AI, runModel } from "../lib/models";
 import { type KV, UsageStore } from "../lib/store";
 import { memoryKV } from "./kv";
 
@@ -194,5 +194,31 @@ describe("ISC-62: model pins never touch usage.v1", () => {
     ]);
     expect(Object.keys(await s.load()).sort()).toEqual(["a", "b"]);
     expect((await new UsageStore(kv).load()).pins).toEqual(["pattern:a"]);
+  });
+});
+
+describe("ISC-141 + ISC-141.1: runModel", () => {
+  const text = { kind: "text" };
+  const on = { defaultModel: "raycast-ai" as const, aiAvailable: true, input: text, background: false };
+  const pin = { vendor: "Anthropic", model: "claude-haiku" };
+
+  test("its own model always wins, also over a Raycast AI default", () => {
+    expect(runModel(pin, on)).toEqual(pin);
+  });
+
+  test("no model of its own: Raycast AI when that's the default, else fabric's default", () => {
+    expect(runModel(undefined, on)).toEqual(RAYCAST_AI);
+    expect(runModel(undefined, { ...on, defaultModel: "fabric" as const })).toBeUndefined();
+    expect(runModel(undefined, { ...on, defaultModel: undefined })).toBeUndefined();
+  });
+
+  test.each<[string, Partial<Parameters<typeof runModel>[1]>]>([
+    ["an image", { input: { kind: "image" } }],
+    ["text near Raycast AI's prompt cap", { input: { kind: "text", text: "x".repeat(185_000) } }],
+    ["a background run", { background: true }],
+    ["a chain, session, Thinking or Web Search", { needsFabric: true }],
+    ["no Raycast AI on the account", { aiAvailable: false }],
+  ])("%s falls back to fabric's default, without a refusal", (_n, o) => {
+    expect(runModel(undefined, { ...on, ...o })).toBeUndefined();
   });
 });

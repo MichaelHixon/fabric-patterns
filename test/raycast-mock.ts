@@ -59,6 +59,8 @@ const initial = () => ({
   confirm: true,
   /** LocalStorage.getItem rejects. */
   failReads: false,
+  /** Each key useLocalStorage read, in order. */
+  localStorageReads: [] as string[],
   /** Which gated APIs environment.canAccess grants, by name ("BrowserExtension", "AI"); none by default. */
   access: new Set<string>(),
   /** What BrowserExtension.getTabs answers; a string makes it reject with that message. */
@@ -206,6 +208,46 @@ mock.module("@raycast/api", () => ({
 }));
 
 mock.module("@raycast/utils", () => ({
+  // The real hook's contract (utils 2.3.2 module.js): usePromise reads LocalStorage.getItem(key) once
+  // per key and JSON-parses it; setValue/removeValue write through LocalStorage and update `value`.
+  useLocalStorage: <T>(key: string, initialValue?: T) => {
+    const [state, setState] = hooks.useState<{ value: T | undefined; isLoading: boolean }>({
+      value: undefined,
+      isLoading: true,
+    });
+    hooks.useEffect(() => {
+      fake.localStorageReads.push(key);
+      Promise.resolve()
+        .then(() => (fake.failReads ? Promise.reject(new Error("LocalStorage read failed")) : fake.kv.get(key)))
+        .then(
+          (item) =>
+            setState({ value: item !== undefined ? (JSON.parse(item) as T) : initialValue, isLoading: false }),
+          () => setState({ value: undefined, isLoading: false }),
+        );
+    }, [key]);
+    return {
+      ...state,
+      setValue: async (v: T) => {
+        fake.kv.set(key, JSON.stringify(v));
+        setState({ value: v, isLoading: false });
+      },
+      removeValue: async () => {
+        fake.kv.delete(key);
+        setState({ value: undefined, isLoading: false });
+      },
+    };
+  },
+  // The real one (utils 2.3.2) is showToast with style Failure, its message defaulting to the error's.
+  showFailureToast: async (e: unknown, o: { title?: string; message?: string } = {}) => {
+    const t = {
+      style: "failure",
+      title: o.title ?? "Something went wrong",
+      message: o.message ?? (e instanceof Error ? e.message : String(e)),
+    } as Toasted;
+    fake.toasts.push(t);
+    fake.shown.push({ ...t });
+    return t;
+  },
   // The extension half of the real createDeeplink (utils 2.3.2, dist/module.js), with this
   // extension's owner and name: the deeplink tests read `context` back out of what it builds.
   createDeeplink: (o: { command: string; launchType?: string; context?: unknown }) => {

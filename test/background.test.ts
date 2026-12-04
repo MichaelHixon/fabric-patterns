@@ -529,7 +529,7 @@ describe("ISC-28.1: Stop kills only the run it recorded", () => {
   });
 });
 
-describe("Show Background Runs: status labels and Copy Error Output", () => {
+describe("Fabric History: status labels and Copy Error Output", () => {
   const rec = (over: Partial<RunRecord>): RunRecord => ({
     id: "20261018-120000-abcdef",
     pattern: "summarize",
@@ -806,5 +806,17 @@ describe("ISC-72 (background half): a background run's Save Folder refuses the s
       ).rejects.toThrow(PathError);
     expect(existsSync(s.runsDir)).toBe(false);
     expect(existsSync(join(refused[1], "sub"))).toBe(false);
+  });
+});
+
+describe("ISC-142.1: a background run records the model it runs on", () => {
+  test("fabric's default with none chosen; a chosen model with its vendor", async () => {
+    const s = setup();
+    const a = await start(s);
+    const b = await start(s, { model: "claude-haiku-4-5", vendor: "Anthropic" }, "answer - b.md");
+    expect(readRun(s.runsDir, a.id)!.model).toBe("fabric's default");
+    expect(readRun(s.runsDir, b.id)!.model).toBe("claude-haiku-4-5 (Anthropic)");
+    await settled(s.runsDir, a.id);
+    await settled(s.runsDir, b.id);
   });
 });

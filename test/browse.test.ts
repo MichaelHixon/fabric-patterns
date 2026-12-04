@@ -522,7 +522,8 @@ describe("Counting a run never holds up the run", () => {
     // Each call site still routes by what the user chose: Configure Run's background box, and
     // Search's long-input preference (a `background: false` there would kill runs on close).
     const routing: Record<string, string> = {
-      "search.tsx": 'background: isLong(runInput) && p.longInputs === "background"',
+      // Search names the rule once, since the Default Model needs it too (ISC-141.1); checked below.
+      "search.tsx": "background",
       "configure.tsx": "background",
     };
     for (const [file, fn] of [
@@ -545,6 +546,8 @@ describe("Counting a run never holds up the run", () => {
           : undefined;
       expect(`${file}: ${bg}`).toBe(`${file}: ${routing[file]}`);
     }
+    const quick = parse("search.tsx");
+    expect(quick.sf.getText()).toContain('const background = isLong(runInput) && p.longInputs === "background";');
   });
 });
 

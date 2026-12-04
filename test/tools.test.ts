@@ -183,3 +183,20 @@ describe("ISC-126.1: without Raycast AI nothing changes", () => {
     expect(pkg.ai?.instructions).toMatch(/list-patterns/);
   });
 });
+
+describe("ISC-141.2: AI Chat runs follow the Default Model", () => {
+  test("ISC-141.6: a text too long for Raycast AI takes fabric's default, in the confirmation (Greptile, #34323)", async () => {
+    fake.access.add("AI");
+    fake.prefs = { ...fake.prefs, defaultModel: "raycast-ai" };
+    const c = await confirmation({ pattern: "summarize", input: "x".repeat(190_000) });
+    expect(c?.info?.find((i) => i.name === "Model")?.value).toBe("fabric default");
+  });
+
+  test("the confirmation names Raycast AI when it is the default and nothing is pinned", async () => {
+    fake.access.add("AI");
+    fake.prefs = { ...fake.prefs, defaultModel: "raycast-ai" };
+    const c = await confirmation({ pattern: "summarize", input: "hello" });
+    const info = Object.fromEntries((c?.info ?? []).map((i) => [i.name, i.value]));
+    expect(String(info.Model)).toMatch(/Raycast AI/);
+  });
+});

@@ -354,7 +354,7 @@ describe("Stop feedback names every outcome", () => {
   const removeRecords = (...ids: string[]) =>
     ids.forEach((id) => rmSync(join(RUNS_DIR, id), { recursive: true, force: true }));
 
-  test("ISC-120: Show Background Runs offers Paste and Keep Open on a finished answer, its shortcut unshared", async () => {
+  test("ISC-120: Fabric History offers Paste and Keep Open on a finished answer, its shortcut unshared", async () => {
     const answerFile = join(tmp, "isc120-answer.md");
     writeFileSync(answerFile, "background answer");
     const id = record("20261125-120000-keep01", 1, { exit: "0\n", output: answerFile });
@@ -381,7 +381,7 @@ describe("Stop feedback names every outcome", () => {
     }
   });
 
-  test("Show Background Runs: a lost run says so; an exited one keeps its code", async () => {
+  test("Fabric History: a lost run says so; an exited one keeps its code", async () => {
     // pid 1 is never a wrapper of ours, so with no exit file a record is lost.
     // The key is written raw, as a stray write past the wrapper's sed would leave it: readRun redacts.
     const lost = record("20261018-180000-lost01", 1, { stderr: `partial\nkey ${FAKE_ANTHROPIC_KEY}\n` });
@@ -413,7 +413,7 @@ describe("Stop feedback names every outcome", () => {
 
   // A record with no start time is refused before anything is signalled, so this drives the real
   // list's Stop Run (confirm, spinner, outcome) without touching a process.
-  test("Show Background Runs: Stop Run confirms, spins, then says what happened", async () => {
+  test("Fabric History: Stop Run confirms, spins, then says what happened", async () => {
     const id = record("20261018-170000-abc123", process.pid); // alive, so the record reads Running
     const v = render(BackgroundRuns, undefined as never);
     try {
@@ -1243,7 +1243,7 @@ describe("labels and notices at render level", () => {
   };
 
   // ISC-102 + ISC-103: no subtitle to truncate the name; the input and a ~ path sit in the detail panel.
-  test("Show Background Runs: no row subtitle, Input in the detail, Saved to with ~", async () => {
+  test("Fabric History: no row subtitle, Input in the detail, Saved to with ~", async () => {
     const home = process.env.HOME;
     const id = "20261020-150000-ux5170";
     let v: ReturnType<typeof render> | undefined;

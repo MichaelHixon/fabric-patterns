@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -8,7 +8,9 @@ import {
   loadSessions,
   parseExplanations,
   parseList,
+  isYamlTrue,
   profileKey,
+  readHead,
   readStrategy,
 } from "../lib/loaders";
 import { profileYaml } from "../lib/writers";
@@ -195,5 +197,42 @@ describe("a failed list load carries no secrets", () => {
     expect(err).not.toContain("livesecret123");
     expect(err).not.toContain("tok_abc999");
     expect(err).toContain("[REDACTED]");
+  });
+});
+
+describe("ISC-140.5: readHead", () => {
+  const dir = mkdtempSync(join(tmpdir(), "readhead-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("a missing file is undefined; a short one whole; a long one cut at its byte limit", () => {
+    expect(readHead(join(dir, "missing.md"))).toBeUndefined();
+    writeFileSync(join(dir, "short.md"), "0123456789");
+    expect(readHead(join(dir, "short.md"))).toBe("0123456789");
+    writeFileSync(join(dir, "long.md"), "x".repeat(10_000));
+    expect(readHead(join(dir, "long.md"), 4096)).toHaveLength(4096);
+  });
+
+  test("leaves no file descriptor open", () => {
+    writeFileSync(join(dir, "fd.md"), "hello");
+    const open = () => readdirSync("/dev/fd").length;
+    const before = open();
+    for (let k = 0; k < 500; k++) readHead(join(dir, "fd.md"));
+    for (let k = 0; k < 500; k++) readHead(join(dir, "missing.md"));
+    expect(open()).toBe(before);
+  });
+});
+
+describe("ISC-140.3: isYamlTrue reads any YAML true through profileKey", () => {
+  test.each([
+    ["suppressThink: true", true],
+    ["suppressThink: True", true],
+    ["suppressThink: TRUE", true],
+    ['suppressThink: "true"', true],
+    ["suppressThink: true # strip", true],
+    ["suppressThink: true\r", true],
+    ["suppressThink: false", false],
+    ["# suppressThink: true", false],
+  ])("%s → %s", (yaml, want) => {
+    expect(isYamlTrue(profileKey(yaml, "suppressThink"))).toBe(want);
   });
 });

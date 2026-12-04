@@ -29,7 +29,7 @@ describe("ISC-92: the README gets a stranger from nothing to a first run", () =>
     ["the Fabric Path default", DEFAULT_FABRIC_PATH],
     ["the Intel fallback", INTEL_FABRIC_PATHS[0]],
     ["the Save Folder default", pref("saveFolder").default!],
-    ["when old background runs are removed", "over 7 days old, the next time you open Show Background Runs"],
+    ["when old runs are removed", "kept for 7 days and removed the next time you open Fabric History"],
     // osascript's notifications are credited to Script Editor; with it off, macOS drops them silently.
     ["the Script Editor notification setting", "System Settings › Notifications › Script Editor"],
   ])("names %s", (_what, needle) => {
@@ -49,5 +49,23 @@ describe("ISC-93: CHANGELOG.md is in Raycast's format", () => {
       .split("\n")
       .find((l) => l.startsWith("## "));
     expect(first ?? "no `## ` heading").toMatch(/^## \[[^\]]+\] - \{PR_MERGE_DATE\}$/);
+  });
+});
+
+describe("ISC-142.2: the README says what Fabric History keeps", () => {
+  const readme = readFileSync(join(import.meta.dir, "..", "README.md"), "utf8");
+  test("on by default, 7 days, answers can quote input, never the input, tab by site, delete at once", () => {
+    const para = readme.split("\n").find((l) => l.startsWith("- Fabric History is on for every run")) ?? "";
+    expect(para).toContain("7 days");
+    expect(para).toContain("can quote your input");
+    expect(para).toContain("never keeps the input itself");
+    expect(para).toContain("site's name, never the page title");
+    // ISC-142.8: what else a record keeps, said plainly: the model, and a file name's first words.
+    expect(para).toContain("the pattern, model and start time");
+    expect(para).toContain("file name starts with the input's first few words");
+    expect(para).toMatch(/Delete Run .* and Clear History .* remove records at once/);
+  });
+  test("Raycast AI runs say where the prompt goes", () => {
+    expect(readme).toContain("the prompt goes to Raycast AI instead");
   });
 });

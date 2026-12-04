@@ -36,6 +36,14 @@ afterEach(() => {
   for (const v of mounted.splice(0)) v.unmount();
 });
 
+describe("ISC-124: the stored draft is read through useLocalStorage (Raycast's data-hooks rule)", () => {
+  test("opening Edit Pattern reads its draft key with the hook", async () => {
+    render(EditPattern, { name: "zz-draft" } as never);
+    await settle();
+    expect(fake.localStorageReads).toEqual([KEY]);
+  });
+});
+
 describe("ISC-124: typing is kept", () => {
   test("an edit is written as a draft after a pause", async () => {
     const v = render(EditPattern, { name: "zz-draft" });

@@ -4,12 +4,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { ReactElement } from "react";
+import type { Input } from "../lib/argv";
 import { fake, resetFake, tmp } from "./raycast-mock";
 import { render as mount, typeName } from "./render-harness";
-import { action, field, lists, titles } from "./view-helpers";
+import { action, field, lists, submit, titles } from "./view-helpers";
 
 const FAKE = join(import.meta.dir, "fake-fabric.sh");
-const { resolveInput, sourceLabel } = await import("../lib/input");
+const { resolveInput, savedLabel, sourceLabel, tabSite } = await import("../lib/input");
+const { inputSubject } = await import("../lib/output");
 const { chooseTab, readTab } = await import("../lib/tab");
 const Search = (await import("../src/search")).default;
 const { default: Browse } = await import("../src/browse");
@@ -199,5 +201,75 @@ describe("ISC-122: page text is never fetched (Opus audit)", () => {
     } as never);
     expect(JSON.stringify(v.tree)).not.toContain("Web page");
     expect((field(v.tree, "background") as { value?: boolean }).value).toBe(false);
+  });
+});
+
+describe("ISC-142: a tab run is saved by its site, never its page title", () => {
+  test("savedLabel uses the host; the form's sourceLabel keeps the title", () => {
+    const tab = {
+      source: "tab" as const,
+      text: "x",
+      url: "https://mail.google.com/mail/u/0/#inbox/abc",
+      title: "Re: lab results - Gmail",
+    };
+    expect(savedLabel(tab)).toBe("Current tab (mail.google.com)");
+    expect(sourceLabel(tab)).toBe("Current tab (Re: lab results - Gmail)");
+    expect(savedLabel({ source: "clipboard", text: "x" })).toBe("Clipboard");
+  });
+
+  test("Run from the form saves the host, not the title", async () => {
+    fake.promiseData = { strategies: [], contexts: [], transcribeModels: [] };
+    const v = render(ConfigureRun, {
+      pattern: "summarize",
+      resolved: {
+        source: "tab",
+        text: "Article text.",
+        url: "https://mail.google.com/x",
+        title: "Re: lab results - Gmail",
+      },
+      onRun: () => {},
+    } as never);
+    await submit(v.tree).onSubmit();
+    const pushed = fake.nav.pushed.at(-1) as { props: { inputLabel: string } };
+    expect(pushed.props.inputLabel).toBe("Current tab (mail.google.com)");
+  });
+
+  test("ISC-142.8: a local file or an unreadable address is named as such, never quoted", () => {
+    expect(tabSite("file:///home/someone/Documents/taxes.pdf")).toBe("local file");
+    expect(tabSite("not a url")).toBe("unknown site");
+    expect(savedLabel({ source: "tab", text: "x", url: "file:///a/b.pdf" })).toBe("Current tab (local file)");
+  });
+
+  test("ISC-142.8: a tab run's saved answer is named by the site, not the page's first words", async () => {
+    fake.promiseData = { strategies: [], contexts: [], transcribeModels: [] };
+    const v = render(ConfigureRun, {
+      pattern: "summarize",
+      resolved: { source: "tab", text: "# Re: lab results\n\nBody.", url: "https://mail.google.com/x", title: "T" },
+      onRun: () => {},
+    } as never);
+    await submit(v.tree).onSubmit();
+    const pushed = fake.nav.pushed.at(-1) as { props: { spec: { input: Input } } };
+    expect(inputSubject(pushed.props.spec.input)).toBe("mail.google.com");
+    expect(inputSubject({ kind: "text", text: "# Re: lab results" })).toBe("# Re: lab results");
+  });
+
+  test("ISC-142.12: an edited tab page is still named by the site, never by its first words", async () => {
+    fake.promiseData = { strategies: [], contexts: [], transcribeModels: [] };
+    const v = render(ConfigureRun, {
+      pattern: "summarize",
+      resolved: { source: "tab", text: "# Re: lab results\n\nBody.\nFooter.", url: "https://mail.google.com/x" },
+      onRun: () => {},
+    } as never);
+    field(v.tree, "text").onChange("# Re: lab results\n\nBody.");
+    await submit(v.tree).onSubmit();
+    const pushed = fake.nav.pushed.at(-1) as { props: { spec: { input: Input } } };
+    expect(inputSubject(pushed.props.spec.input)).toBe("mail.google.com");
+  });
+
+  test("ISC-142.12: a page with no host is named by its kind, never its address", () => {
+    expect(tabSite("about:blank")).toBe("about page");
+    expect(tabSite("about:reader?url=https://example.com/a")).toBe("about page");
+    expect(tabSite("data:text/html,hi")).toBe("data page");
+    expect(tabSite("file:///home/someone/a.pdf")).toBe("local file");
   });
 });

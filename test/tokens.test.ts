@@ -104,7 +104,7 @@ describe("ISC-68.2: a dry run's made-up counts are never shown", () => {
 });
 
 describe("ISC-74 + ISC-68.3: a background run saves into this run's folder and shows its tokens", () => {
-  test("Configure's Save Folder wins over Preferences; Show Background Runs shows Tokens", async () => {
+  test("Configure's Save Folder wins over Preferences; Fabric History shows Tokens", async () => {
     const prefsFolder = join(tmp, "prefs-folder");
     const runFolder = join(tmp, "run-folder");
     mkdirSync(prefsFolder, { recursive: true });
